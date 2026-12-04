@@ -263,7 +263,9 @@ const latest=()=>NDAYS?`${md(DAYS[NDAYS-1])}(${WD[DAYS[NDAYS-1].getDay()]})`:"-"
 function periods(){if(!NDAYS)return{};const L=NDAYS-1,p={last:{label:md(DAYS[L])+"("+WD[DAYS[L].getDay()]+")",from:L,to:L}};
   if(NDAYS>1)p.prev={label:md(DAYS[L-1])+"("+WD[DAYS[L-1].getDay()]+")",from:L-1,to:L-1};
   if(NDAYS>7)p.w7={label:"直近7日",from:L-6,to:L};
-  if(NDAYS>2)p.all={label:"全期間（"+NDAYS+"日）",from:0,to:L};return p}
+  if(NDAYS>2)p.all={label:"全期間（"+NDAYS+"日）",from:0,to:L};
+  for(let i=L-2;i>=0;i--)p["d"+DATES[i]]={label:md(DAYS[i])+"("+WD[DAYS[i].getDay()]+")",from:i,to:i};
+  return p}
 const P=k=>periods()[k]||periods().last;
 const unitAgg=(u,p)=>({u,...sum(u.days.slice(p.from,p.to+1))});
 const SORTS={diff:{label:"差枚",f:a=>a.diff},G:{label:"G数",f:a=>a.G},B:{label:"BB回数",f:a=>a.B},R:{label:"RB回数",f:a=>a.R},comb:{label:"合成確率",f:a=>(a.B+a.R)?(a.B+a.R)/a.G:-1}};
@@ -282,7 +284,7 @@ function render(){
   document.getElementById("storeSub").textContent=TITLES[state.view]||"";
   document.getElementById("backbar").hidden=state.view==="home";
   const needsData=!["data","home","admin"].includes(state.view);
-  app.innerHTML=banner()+(needsData&&!NDAYS?VIEWS.home():VIEWS[state.view]())+`<p class="foot">店舗公式のサイトではありません。数値はホールのデータを元にした集計です。${canWrite?`<br><button type="button" class="linkbtn" data-go="admin">管理者（ログイン中）</button>`:""}</p>`;chartSel=null;
+  app.innerHTML=banner()+(needsData&&!NDAYS?VIEWS.home():VIEWS[state.view]())+`<p class="foot">独自調べによるデータです。${canWrite?`<br><button type="button" class="linkbtn" data-go="admin">管理者（ログイン中）</button>`:""}</p>`;chartSel=null;
   if(NDAYS&&(state.view==="unit"||state.view==="model"))bindChart();
 }
 function banner(){
@@ -292,11 +294,9 @@ function banner(){
 const dropZone=label=>canWrite?`<label class="drop dz-home" for="fileInHome"><b>${label}</b><span class="note">ページのどこにドロップしても読み込みます。複数日分まとめてOK</span></label><input type="file" id="fileInHome" accept=".xlsx,.xls,.csv" multiple hidden>`:"";
 const postedDates=()=>Object.keys(DATA.posts).filter(k=>RAW[k]).sort();
 const dlabel=k=>{const d=toDate(k);return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`};
-function postMenu(){const ps=postedDates().reverse();
-  if(canWrite)return `<nav class="card menu"><div class="label">結果まとめ（作成・公開）</div><button type="button" data-go="post">結果まとめを作る<span class="side">${latest()}</span></button>
-    ${ps.slice(0,5).map(k=>`<button type="button" data-post="${k}">${dlabel(k)} ${esc(DATA.posts[k].ev||"")}<span class="side">公開中</span></button>`).join("")}</nav>`;
-  if(!ps.length)return "";
-  return `<nav class="card menu"><div class="label">結果まとめ</div>${ps.slice(0,10).map(k=>`<button type="button" data-post="${k}">${dlabel(k)} ${esc(DATA.posts[k].ev||"")}<span class="side"></span></button>`).join("")}</nav>`}
+function postMenu(){
+  if(canWrite)return `<nav class="card menu"><div class="label">結果まとめ（管理者）</div><button type="button" data-go="post">結果まとめ・投稿文を作る<span class="side">${latest()}</span></button></nav>`;
+  return `<nav class="card menu"><div class="label">結果まとめ</div><button type="button" data-go="post">日別の結果まとめ<span class="side">${latest()}</span></button></nav>`}
 const infoCard=()=>`<div class="card info"><div class="sec-title">店舗情報</div><dl>
   <dt>住所</dt><dd>${STORE.addr}</dd><dt>営業時間</dt><dd>${STORE.hours}</dd><dt>設置台数</dt><dd>${STORE.units}</dd><dt>スロット</dt><dd>${STORE.slot}</dd></dl>
   <p class="note" style="margin:6px 0 0">台数・営業時間は公式サイトの掲載内容です。<a href="${STORE.url}" target="_blank" rel="noopener">公式の店舗ページ</a></p></div>`;
@@ -357,12 +357,13 @@ mrank(){const p=P(prefs.mperiod);
   ${rows.map((r,i)=>`<tr class="go" data-model="${esc(r.m.name)}"><td class="rank ${i<3?"r"+(i+1):""}">${i+1}</td><td class="l mname">${esc(r.m.name)}</td><td class="num">${r.n}</td><td class="num">${fmt(r.avgG)}</td><td class="num">${r.win}/${r.act}</td><td class="num">${rate(r.out,r.diff)}</td><td class="num diff ${cls(r.avg)}">${sdiff(r.avg)}</td><td class="num ${cls(r.diff)}">${sdiff(r.diff)}</td></tr>`).join("")}
   </tbody></table></div></div>`},
 
-map(){const groups=new Map();UNITS.forEach(u=>{const k=u.isl??("~"+Math.floor(u.no/100));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(u)});
+map(){let mi=DATES.indexOf(state.params.date);if(mi<0)mi=NDAYS-1;const groups=new Map();UNITS.forEach(u=>{const k=u.isl??("~"+Math.floor(u.no/100));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(u)});
   const keys=[...groups.keys()].sort((a,b)=>groups.get(a)[0].no-groups.get(b)[0].no);
-  return `<div><h1>島図</h1><div class="meta">${latest()} の差枚。ホールの島番号ごとに表示。台をタップで詳細</div></div>
+  return `<div><h1>島図</h1><div class="meta">ホールの島番号ごとの差枚。台をタップで詳細</div></div>
+  <div class="card"><div class="controls"><label for="selMapDay">日付</label><select id="selMapDay" class="span2">${DATES.slice().reverse().map(x=>`<option value="${x}"${x===DATES[mi]?" selected":""}>${dlabel(x)}</option>`).join("")}</select></div></div>
   <div class="map-key"><span><b class="plus">青枠</b> プラス</span><span><b class="minus">赤枠</b> マイナス</span><span>「-」は稼働なし</span></div>
-  <div class="card map">${keys.map(k=>{const g=groups.get(k);const t=sum(g.map(u=>u.days[NDAYS-1]));return `<div class="island"><div class="island-name">${typeof k==="number"?`島${k}　`:""}${g[0].no}〜${g[g.length-1].no}番台（${g.length}台）　<span class="${cls(t.diff)} num">${t.n?sdiff(t.diff):"-"}</span></div><div class="island-row">
-    ${g.map(u=>{const d=u.days[NDAYS-1];return `<button type="button" class="cell ${d.none?"":d.diff>0?"p":d.diff<0?"m":""}" data-unit="${u.no}" title="${esc(u.name)}"><b>${u.no}</b><span>${esc(shortName(u.name).slice(0,5))}</span><span class="${d.none?"muted":cls(d.diff)}">${d.none?"-":sdiff(d.diff)}</span></button>`}).join("")}</div></div>`}).join("")}</div>`},
+  <div class="card map">${keys.map(k=>{const g=groups.get(k);const t=sum(g.map(u=>u.days[mi]));return `<div class="island"><div class="island-name">${typeof k==="number"?`島${k}　`:""}${g[0].no}〜${g[g.length-1].no}番台（${g.length}台）　<span class="${cls(t.diff)} num">${t.n?sdiff(t.diff):"-"}</span></div><div class="island-row">
+    ${g.map(u=>{const d=u.days[mi];return `<button type="button" class="cell ${d.none?"":d.diff>0?"p":d.diff<0?"m":""}" data-unit="${u.no}" title="${esc(u.name)}"><b>${u.no}</b><span>${esc(shortName(u.name).slice(0,5))}</span><span class="${d.none?"muted":cls(d.diff)}">${d.none?"-":sdiff(d.diff)}</span></button>`}).join("")}</div></div>`}).join("")}</div>`},
 
 model(){const m=MODELS.find(x=>x.name===state.params.name);if(!m)return VIEWS.home();const L=NDAYS-1;const n10=Math.min(10,NDAYS);
   return `<div><h1>${esc(m.name)}</h1><div class="meta">${m.units.length}台　最新 ${latest()}</div></div>
@@ -392,15 +393,13 @@ trend(){const byDay=DAYS.map((_,i)=>UNITS.map(u=>u.days[i]).filter(d=>!d.none));
   ${trendBlocks(byDay)}<p class="note">${NDAYS<14?"データがまだ少ないため、傾向として読むには日数が足りません。":"1つの曜日・末尾あたりの日数が少ないうちは、偶然の偏りが大きく出ます。"}</p>`},
 
 post(){
-  const pd=postedDates();
-  if(!canWrite&&!pd.length)return `<div><h1>結果まとめ</h1><div class="meta">まだ公開された結果まとめはありません</div></div>`;
-  const keys=canWrite?DATES:pd;
-  let k=state.params.date;if(!keys.includes(k))k=canWrite?DATES[NDAYS-1]:pd[pd.length-1];
+  const keys=DATES;
+  let k=state.params.date;if(!keys.includes(k))k=DATES[NDAYS-1];
   const di=DATES.indexOf(k);const R=resultSummary(di);const dl=dlabel(k);const post=DATA.posts[k];
   const ev=canWrite?(state.params.ev??post?.ev??""):(post?.ev||"");
-  const gen=postText(R,dl,ev);const txt=canWrite?(state.params.txt??((state.params.regen||state.params.ev!==undefined||!post)?gen:post.text)):(post?.text||gen);
-  return `<div><h1>${canWrite?"結果まとめ（作成・公開）":`${dl} 結果まとめ`}</h1><div class="meta">${canWrite?(post?`この日は公開中です（${fmtTime(post.at)} 更新）。直して「公開を更新」を押すと、一般の人の画面も変わります`:"イベント名と投稿文を確認して「一般公開する」を押すと、一般の人も見られるようになります"):"カード部分のスクリーンショットや、本文のコピーに使えます"}</div></div>
-  <div class="card"><div class="controls"><label for="selPostDay">日付</label><select id="selPostDay" class="span2">${keys.slice().reverse().map(x=>`<option value="${x}"${x===k?" selected":""}>${dlabel(x)}${canWrite&&DATA.posts[x]?"　公開中":""}</option>`).join("")}</select>
+  const gen=canWrite?postText(R,dl,ev):"";const txt=state.params.txt??gen;
+  return `<div><h1>${canWrite?"結果まとめ・投稿文":"日別の結果まとめ"}</h1><div class="meta">${canWrite?"イベント名を入れて「イベント名を保存」を押すと、一般の画面のカードにも出ます。投稿文は管理者にだけ表示され、保存されません":"日付を選ぶと、その日の結果が見られます"}</div></div>
+  <div class="card"><div class="controls"><label for="selPostDay">日付</label><select id="selPostDay" class="span2">${keys.slice().reverse().map(x=>`<option value="${x}"${x===k?" selected":""}>${dlabel(x)}${canWrite&&DATA.posts[x]?.ev?"　"+esc(DATA.posts[x].ev):""}</option>`).join("")}</select>
     ${canWrite?`<label for="postEv">イベント</label><input id="postEv" class="span2 tin" value="${esc(ev)}" placeholder="例：8のつく日" maxlength="40">`:""}</div></div>
   <section class="rcard" aria-label="結果カード">
     <div class="rc-head"><span class="rc-date">${dl}</span><span class="rc-title">${STORE.short} 結果</span></div>${ev?`<div class="rc-ev">${esc(ev)}</div>`:""}
@@ -412,10 +411,10 @@ post(){
     <h3>並び（同じ島で+1,000枚以上が3台以上連続）</h3>${R.runs.length?`<table class="rc-t">${R.runs.map(r=>`<tr><td class="l num">${r.from}〜${r.to}番台</td><td class="num">${r.len}台並び</td><td class="num plus">平均${sdiffPub(r.avg)}</td></tr>`).join("")}</table>`:`<p class="rc-none">該当なし</p>`}<p class="rc-sub">2台並び（どちらも+1,000枚以上）：${R.pairs}組</p>
     <h3>差枚 TOP10</h3><table class="rc-t">${R.top.map((u,i)=>`<tr><td class="num rk">${i+1}</td><td class="l">${esc(u.name)} <span class="muted num">${u.no}</span></td><td class="num">${fmt(u.d.G)}G</td><td class="num plus">${sdiffPub(u.d.diff)}</td></tr>`).join("")}</table>
   </section>
-  <div class="card" style="padding:16px;display:grid;gap:10px"><div class="sec-title">投稿文</div>
-    <textarea id="postText" rows="18"${canWrite?"":" readonly"}>${esc(txt)}</textarea>
-    <div class="btns"><button type="button" class="order" id="copyPost">本文をコピー</button>${canWrite?`<button type="button" class="order" id="resetPost">自動の文に戻す</button>`:""}</div><span class="note" id="copyMsg" role="status"></span>
-    ${canWrite?`<div class="btns"><button type="button" class="btnp" id="pubPost"${busy?" disabled":""}>${post?"公開を更新":"一般公開する"}</button>${post?(delArm==="post"?`<button type="button" class="order danger" id="unpubPost">公開を取り消す</button>`:`<button type="button" class="order" data-arm="post">公開を取り消す</button>`):""}</div>`:""}</div>
+  ${canWrite?`<div class="card" style="padding:16px;display:grid;gap:10px"><div class="btns"><button type="button" class="btnp" id="pubPost"${busy?" disabled":""}>イベント名を保存</button></div><p class="note" style="margin:0">${post?.ev?`保存済みのイベント名：${esc(post.ev)}（${fmtTime(post.at)}）`:"この日はイベント名がまだ保存されていません"}</p></div>
+  <div class="card" style="padding:16px;display:grid;gap:10px"><div class="sec-title">投稿文（管理者だけに表示）</div>
+    <textarea id="postText" rows="18">${esc(txt)}</textarea>
+    <div class="btns"><button type="button" class="order" id="copyPost">本文をコピー</button><button type="button" class="order" id="resetPost">自動の文に戻す</button></div><span class="note" id="copyMsg" role="status"></span></div>`:""}
   <p class="note">全台系候補は「3台以上の機種で、2/3以上の台がプラスかつ平均+500枚以上」で判定しています。稼働のなかった台は数に入れていません。</p>`},
 
 data(){if(!canWrite)return VIEWS.home();
@@ -624,6 +623,7 @@ async function publishState(msg,snap){
   if(!GH||!canWrite){flash("管理者としてログインしてください");return}
   busy=true;render();flash("保存しています…");
   try{
+    for(const k in DATA.posts)if(DATA.posts[k])delete DATA.posts[k].text; // 投稿文は保存しない
     const body={message:("水戸赤塚: "+msg).slice(0,120),content:b64(JSON.stringify(DATA)),branch:GH.branch};if(GH.sha)body.sha=GH.sha;
     const r=await fetch(`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${DATA_PATH}`,{method:"PUT",headers:{...ghHead(GH.token),"Content-Type":"application/json"},body:JSON.stringify(body)});
     if(r.status===409||r.status===422)throw{code:"conflict"};
@@ -654,8 +654,7 @@ document.addEventListener("click",async e=>{
     navigator.clipboard.writeText(ta.value).then(()=>m.textContent="コピーしました").catch(()=>{ta.removeAttribute("readonly");ta.select();m.textContent="選択しました。コピーしてください"});return}
   if(t.id==="resetPost"){const{txt,...rest}=state.params;state.params={...rest,regen:true};const y=window.scrollY;render();window.scrollTo(0,y);return}
   if(t.id==="pubPost"||t.id==="unpubPost"){const k=document.getElementById("selPostDay").value;const snap=JSON.stringify(DATA);
-    if(t.id==="pubPost"){const ev=(document.getElementById("postEv")?.value||"").trim().slice(0,40);const text=document.getElementById("postText").value.slice(0,4000);
-      const was=!!DATA.posts[k];DATA.posts[k]={ev,text,at:new Date().toISOString()};await publishState(`${dlabel(k)} の結果まとめを${was?"更新":"一般公開"}しました`,snap)}
+    if(t.id==="pubPost"){const ev=(document.getElementById("postEv")?.value||"").trim().slice(0,40);      if(ev)DATA.posts[k]={ev,at:new Date().toISOString()};else delete DATA.posts[k];await publishState(`${dlabel(k)} のイベント名を保存しました`,snap)}
     else{delArm=null;delete DATA.posts[k];await publishState(`${dlabel(k)} の結果まとめの公開を取り消しました`,snap)}
     return}
   const keep=()=>{const y=window.scrollY;render();window.scrollTo(0,y)};
@@ -682,6 +681,7 @@ document.addEventListener("change",e=>{
   if(id==="fileIn"||id==="fileInHome"){if(t.files.length)readFiles([...t.files],true);t.value="";return}
   if(t.dataset.p!==undefined){const p=PENDING[+t.dataset.p];if(t.dataset.pm)p.map[t.dataset.pm]=+v;else p[t.dataset.pf]=v;const y=window.scrollY;render();window.scrollTo(0,y);return}
   if(id==="selPostDay"){delArm=null;state.params={date:v};render();return}
+  if(id==="selMapDay"){state.params={date:v};const y=window.scrollY;render();window.scrollTo(0,y);return}
   if(id==="postEv"){const{txt,...rest}=state.params;state.params={...rest,ev:v.trim()};const y=window.scrollY;render();window.scrollTo(0,y);return}
   if(t.dataset.tkey){const k=t.dataset.tkey;prefs[k]={k:v,desc:v!=="no"};savePrefs();const y=window.scrollY;render();window.scrollTo(0,y);return}
   if(id==="selPeriod")prefs.period=v;else if(id==="selSort")prefs.sort=v;else if(id==="selMPeriod")prefs.mperiod=v;else if(id==="selMSort")prefs.msort=v;else return;
